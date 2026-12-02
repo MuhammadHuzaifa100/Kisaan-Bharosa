@@ -1,6 +1,8 @@
 /**
- * KISAAN BHAROSA - CLIENT APPLICATION ARCHITECTURE
- * Laboratory-Grade Agritech Verification & Phytosanitary Portal
+ * Kisaan Bharosa portal script.
+ *
+ * One file, no build step: state, API client, and the render functions for each tab.
+ * Anything that decides a verdict lives on the server; this file only displays it.
  */
 
 // Application State
@@ -89,7 +91,7 @@ async function apiCall(endpoint, options = {}) {
     }
 }
 
-// Toast Notifications (Zero Emojis)
+// Toasts
 function showToast(message, type = 'info') {
     const container = document.getElementById('toast-container');
     if (!container) return;

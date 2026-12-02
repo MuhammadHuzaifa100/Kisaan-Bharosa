@@ -1,28 +1,25 @@
-# Created by venv; see https://docs.python.org/3/library/venv.html
-*
-
-# --- ADD THESE LINES BELOW IT ---
-
-# Byte-compiled / optimized / DLL files
+# Python
 __pycache__/
 *.py[cod]
-*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
 
-# Environment variables & API keys
+# Local configuration and secrets
 .env
 .env.local
 
-# SQLite Databases
+# SQLite databases
 *.db
 *.sqlite
 *.sqlite3
-kisaan_bharosa.db
 
-# User Uploaded Sample Images (ignore uploaded files, but keep the folder)
+# Uploaded photographs are runtime state, not source. Keep the directory.
 static/uploads/*
 !static/uploads/.gitkeep
 
-# IDE & OS files
+# Tooling and OS
 .vscode/
 .idea/
 .DS_Store

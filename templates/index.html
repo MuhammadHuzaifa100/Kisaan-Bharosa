@@ -37,7 +37,7 @@
                         <div class="text-[11px] text-slate-500 font-medium">Agricultural Quality & Phytosanitary Verification Portal</div>
                     </div>
                     <span class="hidden md:inline-block ml-3 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600 rounded border border-slate-300">
-                        PSQCA &bull; FSC&amp;RD Registered
+                        Demonstration build &bull; sample registry data
                     </span>
                 </div>
 
@@ -66,9 +66,9 @@
 
             <!-- Tab Navigation -->
             <nav class="flex space-x-1 border-t border-slate-100 overflow-x-auto">
-                <button class="tab-btn active" data-tab="audit">Laboratory Inspection</button>
+                <button class="tab-btn active" data-tab="audit">Photo Inspection</button>
                 <button class="tab-btn" data-tab="registry">Audit Registry</button>
-                <button class="tab-btn" data-tab="directory">PSQCA Price &amp; Subsidies</button>
+                <button class="tab-btn" data-tab="directory">Price &amp; Subsidy Directory</button>
                 <button class="tab-btn" data-tab="reports">Counterfeit Complaints</button>
                 <button class="tab-btn hidden" data-tab="dashboard" id="tab-btn-dashboard">Inspector Analytics</button>
             </nav>
@@ -312,7 +312,7 @@
                     <div class="flex justify-between items-center mb-4">
                         <div>
                             <h2 class="text-base font-bold text-slate-900">Official Fertilizer &amp; Seed Registry</h2>
-                            <p class="text-xs text-slate-500">Government notified Maximum Retail Prices (MRP) and active PSQCA licenses.</p>
+                            <p class="text-xs text-slate-500">Notified Maximum Retail Prices (MRP) and PSQCA licences, from the sample registry shipped with this build.</p>
                         </div>
                         <select id="directory-category-filter" aria-label="Filter directory by category" class="text-xs border border-slate-300 rounded px-2.5 py-1.5 bg-white text-slate-700">
                             <option value="">All Categories</option>
@@ -433,7 +433,7 @@
                     </div>
                     <div class="bg-white p-4 rounded-lg border border-slate-200 shadow-sm">
                         <div class="text-[10px] uppercase font-bold text-slate-500">Authenticity Rate</div>
-                        <div id="kpi-auth-rate" class="text-2xl font-bold text-emerald-800 font-mono mt-1">100%</div>
+                        <div id="kpi-auth-rate" class="text-2xl font-bold text-emerald-800 font-mono mt-1">0%</div>
                     </div>
                 </div>
             </div>
@@ -569,7 +569,7 @@
                     <textarea id="frd-notes" rows="3" required placeholder="Describe missing hologram, altered batch stamp, refusal of receipt, or counterfeit packaging signs..." class="w-full text-xs border border-slate-300 rounded px-3 py-1.5"></textarea>
                 </div>
                 <button type="submit" class="w-full py-2 bg-red-700 text-white rounded text-xs font-semibold hover:bg-red-800 transition-colors mt-2">
-                    Submit to Regulatory Task Force
+                    File complaint
                 </button>
             </form>
         </div>
