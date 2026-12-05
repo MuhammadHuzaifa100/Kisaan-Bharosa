@@ -30,6 +30,21 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 20000;
 // Photo audits bill per call and can legitimately run for the length of the engine's
 // own timeout, so they get a longer budget than a list request.
 const ANALYSIS_TIMEOUT_MS = 90000;
+// Client-side image validation for rural internet connections
+const MIN_IMAGE_DIMENSION = 320; // minimum width/height in pixels
+const MAX_IMAGE_DIMENSION = 4000; // maximum width/height in pixels
+const MIN_IMAGE_BYTES = 8 * 1024; // 8 KB minimum file size
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024; // 15 MB maximum (already checked)
+const TARGET_IMAGE_DIMENSION = 1024; // target for auto-crop/optimize
+
+// Brightness thresholds (luminance)
+const BRIGHTNESS_TOO_DARK = 80;   // below this -> user told to improve lighting
+const BRIGHTNESS_TOO_BRIGHT = 220; // above this -> user told to improve lighting
+
+// Visual guide constants
+const GUIDE_OPACITY = 0.45;
+const GUIDE_COLOR = '#0F5132';
+const GUIDE_LINE_WIDTH = 2;","
 
 function describeError(detail, fallback) {
     if (typeof detail === 'string' && detail) return detail;
@@ -258,6 +273,8 @@ function switchTab(tabName) {
 // Image Specimen Dropzone & Upload
 // -----------------------------------------------------------------------------
 let selectedFile = null;
+let enhancedImageDataUrl = null; // stores the auto-cropped/brightness-adjusted data URL
+let enhancedCanvas = null; // stores the enhanced canvas for blob conversion
 
 function initDropzone() {
     const dropzone = document.getElementById('dropzone');
@@ -304,25 +321,199 @@ function handleFileSelection(file) {
         showToast('Only JPG, PNG, and WEBP image files are supported.', 'error');
         return;
     }
-    if (file.size > 15 * 1024 * 1024) {
+    if (file.size > MAX_IMAGE_BYTES) {
         showToast('File size must be under 15 MB.', 'error');
         return;
     }
+    if (file.size < MIN_IMAGE_BYTES) {
+        showToast('File is too small to be a photograph. Please retake the photo.', 'error');
+        return;
+    }
 
-    selectedFile = file;
-
+    // Decode the image to check dimensions and brightness before proceeding
     const reader = new FileReader();
     reader.onload = (e) => {
-        document.getElementById('preview-img').src = e.target.result;
-        document.getElementById('upload-prompt').classList.add('hidden');
-        document.getElementById('preview-container').classList.remove('hidden');
-        document.getElementById('btn-analyze').disabled = false;
+        const img = new Image();
+        img.onload = () => {
+            // Resolution validation
+            if (img.width < MIN_IMAGE_DIMENSION || img.height < MIN_IMAGE_DIMENSION) {
+                showToast(`Image is too small (${img.width}x${img.height}). Minimum ${MIN_IMAGE_DIMENSION}x${MIN_IMAGE_DIMENSION} pixels.`, 'error');
+                return;
+            }
+            if (img.width > MAX_IMAGE_DIMENSION || img.height > MAX_IMAGE_DIMENSION) {
+                showToast(`Image is very large (${img.width}x${img.height}). Please use a smaller resolution.`, 'error');
+                return;
+            }
+
+            // Brightness check
+            const brightness = calculateBrightness(img);
+            if (brightness < BRIGHTNESS_TOO_DARK) {
+                showToast('Image is too dark. Please retake in better lighting.', 'error');
+                return;
+            }
+            if (brightness > BRIGHTNESS_TOO_BRIGHT) {
+                showToast('Image is overexposed. Please avoid direct flash.', 'error');
+                return;
+            }
+
+            // All validations passed - show preview with visual guides
+            selectedFile = file;
+            showImagePreviewWithGuides(img, file);
+        };
+        img.onerror = () => {
+            showToast('Could not read image file. It may be corrupted.', 'error');
+        };
+        img.src = e.target.result;
     };
     reader.readAsDataURL(file);
 }
 
+// Calculate average brightness of an image (luminance)
+function calculateBrightness(img) {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    // Downscale for performance
+    const scale = Math.min(1, 200 / Math.max(img.width, img.height));
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 4) {
+        // ITU-R BT.601 luminance
+        sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    }
+    return sum / (data.length / 4);
+}
+
+// Show image preview with visual guide overlay and auto-crop canvas
+function showImagePreviewWithGuides(img, file) {
+    const previewImg = document.getElementById('preview-img');
+    const previewContainer = document.getElementById('preview-container');
+    const uploadPrompt = document.getElementById('upload-prompt');
+    const btnAnalyze = document.getElementById('btn-analyze');
+    const qualityBadge = document.getElementById('quality-badge');
+
+    // Show the original preview image
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        previewImg.src = e.target.result;
+        uploadPrompt.classList.add('hidden');
+        previewContainer.classList.remove('hidden');
+        btnAnalyze.disabled = false;
+        // Apply image enhancement (auto-crop + brightness)        enhancedCanvas = enhanceImage(img);        enhancedImageDataUrl = enhancedCanvas.toDataURL('image/jpeg', 0.92);        previewImg.src = enhancedImageDataUrl;
+        // Schedule guide drawing after image definitely loads        previewImg.onload = () => {            drawVisualGuides(img, previewImg);        };        // Show quality indicator (remove hidden, set content)        if (qualityBadge) {            qualityBadge.classList.remove('hidden');            qualityBadge.textContent = 'Image quality: Good (auto-cropped & balanced)';            if (qualityBadge.parentNode !== previewContainer) {                previewContainer.insertBefore(qualityBadge, document.getElementById('btn-analyze'));            }            qualityBadge.classList.add('quality-good');            qualityBadge.classList.remove('quality-poor', 'quality-fair');        }    };
+    reader.readAsDataURL(file);
+}
+
+// Auto-crop the image to the center region (guide area) for better AI analysis
+function autoCropImage(img) {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+
+    // Calculate crop region: center 80% of the image
+    const cropFactor = 0.8;
+    const srcW = img.width;
+    const srcH = img.height;
+    const cropW = Math.round(srcW * cropFactor);
+    const cropH = Math.round(srcH * cropFactor);
+    const cropX = Math.round((srcW - cropW) / 2);
+    const cropY = Math.round((srcH - cropH) / 2);
+
+    // Target max dimension for the cropped image
+    const targetDim = TARGET_IMAGE_DIMENSION;
+    const scale = Math.min(1, targetDim / Math.max(cropW, cropH));
+    canvas.width = Math.round(cropW * scale);
+    canvas.height = Math.round(cropH * scale);
+
+    ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, canvas.width, canvas.height);
+
+    return canvas;
+}
+
+// Adjust brightness of an image by a given factor (1.0 = no change)
+function adjustBrightness(img, factor) {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = img.width;
+    canvas.height = img.height;
+    ctx.drawImage(img, 0, 0);
+
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = imageData.data;
+    for (let i = 0; i < data.length; i += 4) {
+        data[i] = Math.min(255, Math.max(0, data[i] * factor));
+        data[i + 1] = Math.min(255, Math.max(0, data[i + 1] * factor));
+        data[i + 2] = Math.min(255, Math.max(0, data[i + 2] * factor));
+    }
+    ctx.putImageData(imageData, 0, 0);
+    return canvas;
+}
+
+// Enhance the image: auto-crop to center region and normalize brightness
+function enhanceImage(img) {
+    // First auto-crop to center region
+    const cropped = autoCropImage(img);
+
+    // Calculate current brightness and adjust if needed
+    const currentBrightness = calculateBrightness(img);
+    let brightnessFactor = 1.0;
+    if (currentBrightness < BRIGHTNESS_TOO_DARK) {
+        brightnessFactor = BRIGHTNESS_TOO_DARK / Math.max(1, currentBrightness);
+    } else if (currentBrightness > BRIGHTNESS_TOO_BRIGHT) {
+        brightnessFactor = BRIGHTNESS_TOO_BRIGHT / currentBrightness;
+    }
+
+    // Apply brightness adjustment if significant
+    if (Math.abs(brightnessFactor - 1.0) > 0.05) {
+        const brightCanvas = adjustBrightness(cropped, brightnessFactor);
+        return brightCanvas;
+    }
+
+    return cropped;
+}
+
+// Draw visual guides on the image preview area
+function drawVisualGuides(img, previewImg) {
+    // Create a canvas overlay for visual guides
+    const container = document.getElementById('preview-container');
+    let guideCanvas = document.getElementById('guide-canvas');
+    if (guideCanvas) guideCanvas.remove();
+    // Ensure container is positioned for absolute overlay first
+    container.style.position = 'relative';
+    guideCanvas = document.createElement('canvas');
+    guideCanvas.id = 'guide-canvas';
+    guideCanvas.className = 'absolute top-0 left-0 w-full h-full pointer-events-none rounded';
+    guideCanvas.style.position = 'absolute';
+    guideCanvas.style.zIndex = '10';
+    container.appendChild(guideCanvas);
+    // Now that canvas is in DOM, position it based on image dimensions
+    // Use ResizeObserver or onload to get proper dimensions    const updateGuidePosition = () => {        const rect = previewImg.getBoundingClientRect();        const containerRect = container.getBoundingClientRect();        // Adjust for any container padding/border
+        const effectiveWidth = rect.width;        const effectiveHeight = rect.height;        guideCanvas.width = effectiveWidth;        guideCanvas.height = effectiveHeight;        guideCanvas.style.left = 0;        guideCanvas.style.top = 0;
+        const ctx = guideCanvas.getContext('2d');        ctx.clearRect(0, 0, guideCanvas.width, guideCanvas.height);        // Draw guide rectangle (centered, 80% of image)        const guideW = guideCanvas.width * 0.8;        const guideH = guideCanvas.height * 0.8;        const guideX = (guideCanvas.width - guideW) / 2;        const guideY = (guideCanvas.height - guideH) / 2;        ctx.strokeStyle = GUIDE_COLOR;        ctx.lineWidth = GUIDE_LINE_WIDTH;        ctx.setLineDash([8, 4]);        ctx.strokeRect(guideX, guideY, guideW, guideH);        // Draw corner guides        const cornerLen = 15;        ctx.setLineDash([]);        ctx.lineWidth = 3;        // top-left        ctx.beginPath();
+        ctx.moveTo(guideX, guideY + cornerLen);
+        ctx.lineTo(guideX, guideY);
+        ctx.lineTo(guideX + cornerLen, guideY);
+        ctx.stroke();        // top-right        ctx.beginPath();
+        ctx.moveTo(guideX + guideW - cornerLen, guideY);
+        ctx.lineTo(guideX + guideW, guideY);
+        ctx.lineTo(guideX + guideW, guideY + cornerLen);
+        ctx.stroke();        // bottom-left        ctx.beginPath();
+        ctx.moveTo(guideX, guideY + guideH - cornerLen);
+        ctx.lineTo(guideX, guideY + guideH);
+        ctx.lineTo(guideX + cornerLen, guideY + guideH);
+        ctx.stroke();        // bottom-right        ctx.beginPath();
+        ctx.moveTo(guideX + guideW - cornerLen, guideY + guideH);
+        ctx.lineTo(guideX + guideW, guideY + guideH);
+        ctx.lineTo(guideX + guideW, guideY + guideH - cornerLen);        ctx.stroke();        // Draw center text guide        ctx.fillStyle = GUIDE_COLOR;        ctx.font = 'bold 11px Inter, sans-serif';        ctx.textAlign = 'center';        ctx.fillText('Place bag label within this frame', guideCanvas.width / 2, guideCanvas.height - 8);        // Draw brightness indicator        const brightness = calculateBrightness(img);        const brightLabel = brightness < BRIGHTNESS_TOO_DARK ? 'Too dark' :                           brightness > BRIGHTNESS_TOO_BRIGHT ? 'Overexposed' :                           'Good lighting';        ctx.fillStyle = brightness < BRIGHTNESS_TOO_DARK || brightness > BRIGHTNESS_TOO_BRIGHT ? '#B91C1C' : '#15803D';        ctx.font = 'bold 10px Inter, sans-serif';        ctx.textAlign = 'left';        ctx.fillText(`Brightness: ${Math.round(brightness)} (${brightLabel})`, 8, 16);
+    };
+    // Position on initial load, then re-position if image resizes    updateGuidePosition();    if ('onload' in previewImg) {        previewImg.onload = updateGuidePosition;    }}
+
 function clearFileSelection() {
     selectedFile = null;
+    enhancedImageDataUrl = null;
+    const qualityBadge = document.getElementById('quality-badge');
+    if (qualityBadge) qualityBadge.classList.add('hidden');
     document.getElementById('file-input').value = '';
     document.getElementById('preview-img').src = '';
     document.getElementById('preview-container').classList.add('hidden');
@@ -389,55 +580,25 @@ function stopCamera() {
 // -----------------------------------------------------------------------------
 async function runAuditAnalysis() {
     if (!selectedFile) return;
-
-    const btnAnalyze = document.getElementById('btn-analyze');
+    // Use enhanced image (auto-cropped, brightness-adjusted) if available
+    const formData = new FormData();
+    if (enhancedImageDataUrl) {        // Convert enhanced canvas to Blob using toBlob (no fragile fetch)        if (enhancedCanvas) {            enhancedCanvas.toBlob(                (blob) => {                    if (blob) {                        formData.append('file', blob, selectedFile.name);                    } else {                        // Fallback: use original selectedFile                        formData.append('file', selectedFile);
+                    }                    btnAnalyze.disabled = true;                },                'image/jpeg',                0.92            );        } else {            // Fallback: use original selectedFile            formData.append('file', selectedFile);            btnAnalyze.disabled = true;        }
+    } else {        formData.append('file', selectedFile);        btnAnalyze.disabled = true;
+    }    const progressBar = document.getElementById('audit-progress');    const progressFill = document.getElementById('audit-progress-fill');    const progressLabel = document.getElementById('audit-progress-label');
     const progressBar = document.getElementById('audit-progress');
     const progressFill = document.getElementById('audit-progress-fill');
     const progressLabel = document.getElementById('audit-progress-label');
-
-    btnAnalyze.disabled = true;
+    btnAnalyze.disabled = true;
     progressBar.classList.remove('hidden');
     progressFill.style.width = '100%';
     progressLabel.textContent = 'Auditing the photograph. This can take up to a minute.';
-
-    const formData = new FormData();
-    formData.append('file', selectedFile);
-
-    try {
-        const result = await apiCall('/api/scans/analyze', {
-            method: 'POST',
-            body: formData,
-            timeoutMs: ANALYSIS_TIMEOUT_MS,
-        });
-
-        progressBar.classList.add('hidden');
-        renderDiagnosticReport(result);
-        showToast(`Audit completed successfully: ${result.scan_ref}`, 'success');
-    } catch (err) {
-        progressBar.classList.add('hidden');
-        const payload = err.payload;
-        if (payload && payload.scan_id && payload.analysis_status !== 'COMPLETED') {
-            // The photograph is stored and awaiting an engine. Show the record as pending
-            // rather than leaving the panel on the previous result, and remember which
-            // record this capture belongs to so the browser path can offer its own model.
-            state.pendingUploadScanId = payload.scan_id;
-            renderDiagnosticReport({
-                id: payload.scan_id,
-                scan_ref: payload.scan_ref,
-                analysis_status: payload.analysis_status,
-                analysis_error: payload.message,
-                analysis_model: null,
-                analysis_latency_ms: null,
-                verdict: null,
-                verdict_source: null,
-                properties: [],
-                image_url: null,
-            });
+    const formData = new FormData();
+    formData.append('file', imageToSend);
+    try {        const result = await apiCall('/api/scans/analyze', {            method: 'POST',            body: formData,            timeoutMs: ANALYSIS_TIMEOUT_MS,        });        progressBar.classList.add('hidden');        renderDiagnosticReport(result);        showToast(`Audit completed successfully: ${result.scan_ref}`, 'success');
+    } catch (err) {        progressBar.classList.add('hidden');        const payload = err.payload;        if (payload && payload.scan_id && payload.analysis_status !== 'COMPLETED') {            // The photograph is stored and awaiting an engine. Show the record as pending            // rather than leaving the panel on the previous result, and remember which            // record this capture belongs to so the browser path can offer its own model.            state.pendingUploadScanId = payload.scan_id;            renderDiagnosticReport({                id: payload.scan_id,                scan_ref: payload.scan_ref,                analysis_status: payload.analysis_status,                analysis_error: payload.message,                analysis_model: null,                analysis_latency_ms: null,                verdict: null,                verdict_source: null,                properties: [],                image_url: null,            });
         }
-    } finally {
-        btnAnalyze.disabled = false;
-        if (state.token) loadScansRegistry();
-        loadAnalyticsSummary();
+    } finally {        btnAnalyze.disabled = false;        if (state.token) loadScansRegistry();        loadAnalyticsSummary();
     }
 }
 

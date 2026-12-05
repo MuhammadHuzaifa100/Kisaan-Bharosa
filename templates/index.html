@@ -36,6 +36,9 @@
                         <div class="text-base font-bold text-slate-900 leading-tight">Kisaan Bharosa</div>
                         <div class="text-[11px] text-slate-500 font-medium">Agricultural Quality & Phytosanitary Verification Portal</div>
                     </div>
+                    <span class="md:hidden ml-2 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600 rounded border border-slate-300 whitespace-nowrap">
+                        Demo build
+                    </span>
                     <span class="hidden md:inline-block ml-3 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600 rounded border border-slate-300">
                         Demonstration build &bull; sample registry data
                     </span>
@@ -94,13 +97,15 @@
                         <div id="dropzone" class="dropzone mb-4">
                             <input type="file" id="file-input" aria-label="Choose a photograph of packaging or a crop specimen" class="hidden" accept="image/jpeg,image/png,image/webp">
                             
-                            <div id="upload-prompt">
+                                                            <div id="upload-prompt">
                                 <div class="text-xs font-semibold text-slate-800 mb-1">Click to browse or drag image here</div>
                                 <div class="text-[11px] text-slate-400">JPG, PNG, or WEBP &bull; Max 15 MB</div>
+                                <div class="text-[10px] text-slate-500">Recommended: 1024px wide, clear label, good lighting</div>
                             </div>
 
                             <div id="preview-container" class="hidden">
                                 <img id="preview-img" src="" alt="Specimen Preview" class="max-h-60 mx-auto rounded border border-slate-200 mb-2 object-contain">
+                                <div id="quality-badge" class="quality-indicator text-xs font-medium px-2 py-1 rounded mt-2 hidden"></div>
                                 <button type="button" id="btn-clear-preview" class="text-xs text-red-600 hover:text-red-800 underline font-medium">Remove Image</button>
                             </div>
                         </div>
@@ -459,8 +464,16 @@
                 <span>Direct Camera Specimen Capture</span>
                 <button id="btn-close-camera" type="button" aria-label="Close camera" class="text-slate-400 hover:text-white">✕</button>
             </div>
-            <div class="p-4 bg-black flex justify-center">
+            <div class="p-4 bg-black flex justify-center relative">
                 <video id="camera-video" autoplay playsinline class="w-full max-h-72 object-contain"></video>
+                <div class="camera-guide-overlay absolute inset-0 pointer-events-none flex items-center justify-center">
+                    <div class="border-2 border-dashed border-white/60 rounded w-4/5 h-4/5 flex items-center justify-center">
+                        <div class="text-white/80 text-[11px] font-medium text-center px-4">
+                            Position bag label within this frame<br>
+                            Ensure good lighting and steady hands
+                        </div>
+                    </div>
+                </div>
             </div>
             <div class="p-4 bg-white flex justify-end space-x-2">
                 <button id="btn-capture-photo" class="py-2 px-4 bg-emerald-800 text-white rounded text-xs font-semibold hover:bg-emerald-900">

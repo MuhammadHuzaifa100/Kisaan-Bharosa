@@ -31,9 +31,11 @@ class RateLimiter:
         window = getattr(settings, self._window_setting)
         now = time.monotonic()
 
-        hits = self._hits.setdefault(key, deque())
-        while hits and now - hits[0] >= window:
-            hits.popleft()
+        self._expire(now, window)
+        hits = self._hits.get(key)
+        if hits is None:
+            hits = deque()
+            self._hits[key] = hits
 
         if len(hits) >= limit:
             # At least a second: a Retry-After of 0 invites an immediate retry loop.
@@ -41,6 +43,22 @@ class RateLimiter:
 
         hits.append(now)
         return None
+
+    def _expire(self, now: float, window: float) -> None:
+        """Forget keys whose whole window has passed.
+
+        Without this the dictionary keeps one entry per address that ever sent a
+        request, so an open endpoint leaks a little memory for every visitor. The
+        scan is linear but the dictionary only holds keys seen in the last window,
+        which is the number of active clients rather than the number ever seen.
+        """
+        stale = [
+            key
+            for key, hits in self._hits.items()
+            if not hits or now - hits[-1] >= window
+        ]
+        for key in stale:
+            self._hits.pop(key, None)
 
     def reset(self) -> None:
         self._hits.clear()
