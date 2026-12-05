@@ -31,6 +31,13 @@ def _engine_kwargs(url: str) -> dict:
         # A file-backed SQLite database is shared between the request thread and the
         # background refresh, so the connection check has to be relaxed.
         return {"connect_args": {"check_same_thread": False}, "pool_pre_ping": True}
+    if url.startswith("postgresql"):
+        # Neon and Supabase both hand out a pgbouncer pooled URL. psycopg3 switches to
+        # server-side prepared statements after a few executions of the same query, and a
+        # transaction-mode pooler can serve the next one from a different backend, which
+        # fails at run time rather than at connect time. Turning them off costs a little
+        # planning work per statement and removes that whole class of error.
+        return {"connect_args": {"prepare_threshold": None}, "pool_pre_ping": True}
     return {"pool_pre_ping": True}
 
 

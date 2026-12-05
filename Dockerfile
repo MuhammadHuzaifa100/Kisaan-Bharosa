@@ -25,9 +25,13 @@ USER kisaan
 
 EXPOSE 8000
 
+# Render (and most container hosts) assign the port at run time and route to it, so the
+# process has to listen on $PORT rather than a hardcoded 8000. The fallback keeps
+# `docker run -p 8000:8000` working locally with no PORT set.
+
 # /health answers 200 with the database state in the body, so this checks that the
 # process is serving rather than that the disk is idle at that instant.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status == 200 else 1)"
+    CMD python -c "import os,urllib.request,sys; port=os.environ.get('PORT','8000'); sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:%s/health' % port, timeout=4).status == 200 else 1)"
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"]
