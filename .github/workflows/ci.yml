@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main, develop]
 
 jobs:
   pytest:
@@ -23,6 +24,21 @@ jobs:
           PYTHONPATH: .
           GEMINI_API_KEY: ""
         run: pytest -q
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install dependencies including linter
+        run: pip install -r requirements.txt ruff
+      - name: Ruff check (fix)
+        run: ruff check --select=E,F,W,ASCII,SIM115,B008 . --fix
+      - name: Ruff format check
+        run: ruff format --check .
 
   frontend:
     runs-on: ubuntu-latest

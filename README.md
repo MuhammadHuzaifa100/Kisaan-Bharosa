@@ -93,9 +93,39 @@ once you log in as that account.
 Docker works too:
 
 ```bash
+docker compose up --build
+```
+
+Or build and run manually:
+
+```bash
 docker build -t kisaan-bharosa .
 docker run -p 8000:8000 --env-file .env kisaan-bharosa
 ```
+
+## Security Practices
+
+This project employs several security measures:
+
+- **bcrypt password hashing**: Passwords are hashed with bcrypt before storage;
+  never stored in plaintext.
+- **JWT bearer tokens**: Access protected via `Authorization: Bearer <token>`;
+  tokens signed with HS256 using a secret from `.env`.
+- **Rate limiting**: Per-account sliding-window limits (12 requests/60s for analysis,
+  5 complaints/600s) configured in `.env`. Note: limits are in-process; multiple
+  uvicorn workers require Redis for consistent enforcement.
+- **File size validation**: Maximum 15 MB upload limit enforced both client-side
+  (image dimensions 320×320–4000×4000px, brightness checks) and server-side
+  (`MAX_UPLOAD_BYTES=15728640` in `.env`).
+- **Non-root Docker user**: The Dockerfile drops to a `kisaan` user (UID 10001);.
+  uploaded files and database are owned by this account.
+- **X-Content-Type-Options: nosniff** and **X-Frame-Options: DENY** headers
+  added by FastAPI middleware.
+- **SQLite limitation**: Development uses SQLite for convenience. For production
+  deployment, migrate to PostgreSQL (e.g., Neon or Supabase free tier) via
+  `DATABASE_URL` to avoid write-lock issues under concurrent access.
+- **Custom schema migrations**: The `app/database.py` migration logic handles the
+  1.0 → 1.1 table rebuild at startup. For production, replace with Alembic migrations.
 
 ## Tests
 
@@ -127,6 +157,7 @@ app/
     rate_limit.py       in-process sliding window
     uploads.py          decode, validate, store
   seed.py               the sample registry
+
 templates/index.html    the single page
 static/                 js, css, uploaded photos at runtime
 tests/                  70 tests
@@ -157,6 +188,7 @@ tests/                  70 tests
 ## If I come back to it
 
 Import the real price list instead of the seed data. Add an audit trail on complaints so
-the queue shows who changed a status and when. Move the rate limiter to Redis. And split
-the vision call: a cheap pass that only looks for the printed price and licence number,
-and the expensive model reserved for photos that pass that.
+  the queue shows who changed a status and when. Move the rate limiter to Redis. And split
+  the vision call: a cheap pass that only looks for the printed price and licence number,
+  and the expensive model reserved for photos that pass that.
+
