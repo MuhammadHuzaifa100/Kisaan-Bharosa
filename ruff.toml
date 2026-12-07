@@ -1,0 +1,26 @@
+# Lint and format configuration for CI and local runs.
+# The workflow previously passed `--select=E,F,W,ASCII,SIM115,B008`, which ruff rejected
+# outright ("ASCII" is not a rule selector), so the lint job could never reach a verdict.
+
+target-version = "py313"
+line-length = 100
+exclude = [".venv", ".git", "__pycache__", "ai-agents-mem0"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "SIM"]
+ignore = [
+    # Long strings and docstrings cannot be rewrapped by the formatter, so enforcing the
+    # line length here would fail on lines nothing can fix.
+    "E501",
+    # FastAPI's dependency injection is a call in a default argument by design
+    # (`db: Session = Depends(get_db)`); B008 cannot be satisfied without abandoning it.
+    "B008",
+]
+
+[lint.isort]
+known-first-party = ["app"]
+
+[lint.per-file-ignores]
+# conftest.py has to set the environment before importing the app, because settings are
+# read once at import time.
+"tests/conftest.py" = ["E402"]

@@ -135,7 +135,9 @@ def ensure_schema_columns(bind: Engine | None = None) -> None:
         return
 
     columns = {column["name"]: column for column in inspect(active).get_columns(SCAN_TABLE)}
-    if any(not columns.get(name, {"nullable": True})["nullable"] for name in _LEGACY_REQUIRED_COLUMNS):
+    if any(
+        not columns.get(name, {"nullable": True})["nullable"] for name in _LEGACY_REQUIRED_COLUMNS
+    ):
         _rebuild_scan_table(active)
         columns = {column["name"]: column for column in inspect(active).get_columns(SCAN_TABLE)}
 

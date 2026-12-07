@@ -9,6 +9,7 @@ are shared.
 """
 
 import math
+import threading
 import time
 from collections import deque
 
@@ -20,6 +21,10 @@ class RateLimiter:
         self._limit_setting = limit_setting
         self._window_setting = window_setting
         self._hits: dict[str, deque[float]] = {}
+        # FastAPI runs sync endpoints on a thread pool, so two requests can reach the same
+        # dictionary at once. Without this lock the expiry scan raised
+        # "dictionary changed size during iteration" and dropped a live request.
+        self._lock = threading.Lock()
 
     def check(self, key: str) -> int | None:
         """Record a request. Returns the seconds to wait when the caller is over budget.
@@ -31,18 +36,19 @@ class RateLimiter:
         window = getattr(settings, self._window_setting)
         now = time.monotonic()
 
-        self._expire(now, window)
-        hits = self._hits.get(key)
-        if hits is None:
-            hits = deque()
-            self._hits[key] = hits
+        with self._lock:
+            self._expire(now, window)
+            hits = self._hits.get(key)
+            if hits is None:
+                hits = deque()
+                self._hits[key] = hits
 
-        if len(hits) >= limit:
-            # At least a second: a Retry-After of 0 invites an immediate retry loop.
-            return max(1, math.ceil(window - (now - hits[0])))
+            if len(hits) >= limit:
+                # At least a second: a Retry-After of 0 invites an immediate retry loop.
+                return max(1, math.ceil(window - (now - hits[0])))
 
-        hits.append(now)
-        return None
+            hits.append(now)
+            return None
 
     def _expire(self, now: float, window: float) -> None:
         """Forget keys whose whole window has passed.
@@ -51,22 +57,19 @@ class RateLimiter:
         request, so an open endpoint leaks a little memory for every visitor. The
         scan is linear but the dictionary only holds keys seen in the last window,
         which is the number of active clients rather than the number ever seen.
+
+        Called with the lock held.
         """
-        stale = [
-            key
-            for key, hits in self._hits.items()
-            if not hits or now - hits[-1] >= window
-        ]
+        stale = [key for key, hits in self._hits.items() if not hits or now - hits[-1] >= window]
         for key in stale:
             self._hits.pop(key, None)
 
     def reset(self) -> None:
-        self._hits.clear()
+        with self._lock:
+            self._hits.clear()
 
 
-analysis_limiter = RateLimiter(
-    "ANALYSIS_RATE_LIMIT_REQUESTS", "ANALYSIS_RATE_LIMIT_WINDOW_SECONDS"
-)
+analysis_limiter = RateLimiter("ANALYSIS_RATE_LIMIT_REQUESTS", "ANALYSIS_RATE_LIMIT_WINDOW_SECONDS")
 complaint_limiter = RateLimiter(
     "COMPLAINT_RATE_LIMIT_REQUESTS", "COMPLAINT_RATE_LIMIT_WINDOW_SECONDS"
 )

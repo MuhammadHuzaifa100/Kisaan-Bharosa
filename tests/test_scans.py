@@ -96,7 +96,9 @@ def test_non_raster_uploads_never_reach_the_storage_directory(client, filename, 
     response = _upload(client, payload, filename=filename)
     assert response.status_code == 400
     assert not (settings.UPLOAD_DIR / filename).exists()
-    stored = [p.name for p in settings.UPLOAD_DIR.iterdir() if p.suffix in (".html", ".svg", ".pdf")]
+    stored = [
+        p.name for p in settings.UPLOAD_DIR.iterdir() if p.suffix in (".html", ".svg", ".pdf")
+    ]
     assert stored == []
 
 
@@ -115,7 +117,9 @@ def test_png_and_webp_are_accepted(client, farmer_token):
     for mime, fmt in (("image/png", "PNG"), ("image/webp", "WEBP")):
         buf = io.BytesIO()
         Image.new("RGB", (120, 120), color=(9, 9, 9)).save(buf, format=fmt)
-        response = _upload(client, buf.getvalue(), filename=f"x.{fmt.lower()}", mime=mime, token=farmer_token)
+        response = _upload(
+            client, buf.getvalue(), filename=f"x.{fmt.lower()}", mime=mime, token=farmer_token
+        )
         assert response.status_code == 503, response.text  # pending, not rejected
         assert response.json()["detail"]["code"] == "ANALYSIS_UNAVAILABLE"
 
@@ -140,14 +144,29 @@ def test_inspector_sees_the_whole_register(client, farmer_token, inspector_token
     mine = _upload(client, _jpeg_bytes(), token=farmer_token).json()["detail"]
     listed = client.get("/api/scans/", headers=_bearer(inspector_token)).json()
     assert mine["scan_id"] in [row["id"] for row in listed]
-    assert client.get(f"/api/scans/{mine['scan_id']}", headers=_bearer(inspector_token)).status_code == 200
+    assert (
+        client.get(f"/api/scans/{mine['scan_id']}", headers=_bearer(inspector_token)).status_code
+        == 200
+    )
 
 
 def test_filters_apply_within_the_callers_scope(client, farmer_token):
     ref = _upload(client, _jpeg_bytes(), token=farmer_token).json()["detail"]["scan_ref"]
-    assert [r["scan_ref"] for r in client.get(f"/api/scans/?q={ref}", headers=_bearer(farmer_token)).json()] == [ref]
-    assert client.get("/api/scans/?verdict=INCONCLUSIVE", headers=_bearer(farmer_token)).json() == []
-    assert len(client.get("/api/scans/?analysis_status=PENDING_ANALYSIS", headers=_bearer(farmer_token)).json()) == 1
+    assert [
+        r["scan_ref"]
+        for r in client.get(f"/api/scans/?q={ref}", headers=_bearer(farmer_token)).json()
+    ] == [ref]
+    assert (
+        client.get("/api/scans/?verdict=INCONCLUSIVE", headers=_bearer(farmer_token)).json() == []
+    )
+    assert (
+        len(
+            client.get(
+                "/api/scans/?analysis_status=PENDING_ANALYSIS", headers=_bearer(farmer_token)
+            ).json()
+        )
+        == 1
+    )
 
 
 def test_get_nonexistent_scan(client, farmer_token):

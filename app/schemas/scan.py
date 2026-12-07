@@ -90,7 +90,9 @@ class ScanOut(BaseModel):
         properties: list[TechnicalProperty] = []
         if record.properties_json:
             try:
-                properties = [TechnicalProperty(**item) for item in json.loads(record.properties_json)]
+                properties = [
+                    TechnicalProperty(**item) for item in json.loads(record.properties_json)
+                ]
             except (ValueError, TypeError):
                 # A stored report that no longer parses is a data problem, not a reason
                 # to fail the whole listing for the grower.

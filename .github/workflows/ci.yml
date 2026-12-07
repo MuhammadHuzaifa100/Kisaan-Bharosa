@@ -35,8 +35,10 @@ jobs:
           cache: pip
       - name: Install dependencies including linter
         run: pip install -r requirements.txt ruff
-      - name: Ruff check (fix)
-        run: ruff check --select=E,F,W,ASCII,SIM115,B008 . --fix
+      # Configuration lives in ruff.toml; the selectors named here previously were
+      # invalid (ASCII) and the run never started.
+      - name: Ruff check
+        run: ruff check .
       - name: Ruff format check
         run: ruff format --check .
 
@@ -49,3 +51,40 @@ jobs:
           node-version: "20"
       - name: Syntax-check the portal script
         run: node --check static/js/app.js
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest playwright
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Start the portal
+        env:
+          SECRET_KEY: ci-only-integration-key-not-used-anywhere-else
+          DATABASE_URL: sqlite:///./ci-smoke.db
+          GEMINI_API_KEY: ""
+          PYTHONPATH: .
+        run: |
+          uvicorn main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/uvicorn.log" 2>&1 &
+          for _ in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:8000/health > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:8000/health
+      - name: Run the browser check
+        env:
+          PORTAL_BASE_URL: http://127.0.0.1:8000
+          PORTAL_REQUIRE_BROWSER: "1"
+          PYTHONPATH: .
+        run: pytest -q tests/browser
+      - name: Server log
+        if: failure()
+        run: cat "$RUNNER_TEMP/uvicorn.log"

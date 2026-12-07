@@ -119,9 +119,7 @@ def _store_outcome(record: ScanRecord, outcome: AnalysisOutcome) -> None:
     record.analysis_error = None
 
 
-def _run_analysis(
-    db: Session, record: ScanRecord, payload: bytes, media_type: str
-) -> None:
+def _run_analysis(db: Session, record: ScanRecord, payload: bytes, media_type: str) -> None:
     """Analyse the stored bytes and commit whatever came back.
 
     Raises an HTTPException carrying a machine-readable code; the record is committed
@@ -219,9 +217,7 @@ def engine_status(db: Session = Depends(get_db)):
     this, and a visitor should be able to see that the server engine is unconfigured
     before uploading.
     """
-    awaiting = (
-        db.query(ScanRecord).filter(ScanRecord.analysis_status == PENDING).count()
-    )
+    awaiting = db.query(ScanRecord).filter(ScanRecord.analysis_status == PENDING).count()
     return {
         "configured": settings.ai_configured,
         "engine": settings.GEMINI_MODEL if settings.ai_configured else None,

@@ -96,9 +96,7 @@ class GeminiProvider:
         # Phone photographs carry an EXIF orientation that viewers apply but the model
         # does not, so a sideways bag would otherwise be read sideways.
         buffer = io.BytesIO()
-        ImageOps.exif_transpose(image).save(
-            buffer, format=_SAVE_FORMATS.get(media_type, "JPEG")
-        )
+        ImageOps.exif_transpose(image).save(buffer, format=_SAVE_FORMATS.get(media_type, "JPEG"))
         return buffer.getvalue()
 
     @staticmethod
@@ -129,7 +127,12 @@ def _map_failure(exc: Exception, model: str, timeout_seconds: int) -> AnalysisEr
     text = str(exc).lower()
     status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
 
-    if status in (401, 403) or "api key" in text or "unauthenticated" in text or "permission" in text:
+    if (
+        status in (401, 403)
+        or "api key" in text
+        or "unauthenticated" in text
+        or "permission" in text
+    ):
         return InvalidCredentials(f"The configured Gemini key was rejected for {model}.")
     if status == 429 or "quota" in text or "rate limit" in text:
         return AnalysisRateLimited(f"Gemini refused {model}: quota or rate limit reached.")

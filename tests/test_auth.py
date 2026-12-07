@@ -22,6 +22,7 @@ def test_register_new_user(client):
     assert data["user"]["email"] == "new_grower@kisaan.pk"
     assert data["user"]["role"] == "farmer"
 
+
 def test_register_duplicate_email(client):
     payload = {
         "email": "new_grower@kisaan.pk",
@@ -31,6 +32,7 @@ def test_register_duplicate_email(client):
     response = client.post("/api/auth/register", json=payload)
     assert response.status_code == 400
     assert "already registered" in response.json()["detail"]
+
 
 def test_login_success(client):
     response = client.post(
@@ -42,6 +44,7 @@ def test_login_success(client):
     assert "access_token" in data
     assert data["user"]["full_name"] == "Muhammad Aslam"
 
+
 def test_login_invalid_password(client):
     response = client.post(
         "/api/auth/login",
@@ -49,6 +52,7 @@ def test_login_invalid_password(client):
     )
     assert response.status_code == 401
     assert "Invalid email address or password" in response.json()["detail"]
+
 
 def test_get_current_user_profile(client, farmer_token):
     response = client.get(
@@ -59,6 +63,7 @@ def test_get_current_user_profile(client, farmer_token):
     data = response.json()
     assert data["email"] == "test_farmer@kisaan.pk"
     assert data["role"] == "farmer"
+
 
 def test_get_profile_unauthorized(client):
     response = client.get("/api/auth/me")
@@ -117,10 +122,13 @@ def test_bootstrap_creates_the_configured_inspector(client, db_session, monkeypa
 
     staff = db_session.query(User).filter(User.email == "chief.inspector@kisaan.pk").one()
     assert staff.role == "inspector"
-    assert client.post(
-        "/api/auth/login",
-        json={"email": "chief.inspector@kisaan.pk", "password": "long-enough-staff-pass"},
-    ).status_code == 200
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"email": "chief.inspector@kisaan.pk", "password": "long-enough-staff-pass"},
+        ).status_code
+        == 200
+    )
 
 
 def test_bootstrap_never_takes_over_an_existing_account(client, db_session, monkeypatch):

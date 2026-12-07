@@ -26,9 +26,7 @@ def _count(db: Session, verdict: Verdict) -> int:
 @router.get("/summary")
 def summary(db: Session = Depends(get_db)):
     total_scans = db.query(ScanRecord).count()
-    completed = (
-        db.query(ScanRecord).filter(ScanRecord.analysis_status == "COMPLETED").count()
-    )
+    completed = db.query(ScanRecord).filter(ScanRecord.analysis_status == "COMPLETED").count()
     authentic = _count(db, Verdict.AUTHENTIC)
 
     return {

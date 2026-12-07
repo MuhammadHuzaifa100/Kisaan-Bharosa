@@ -41,10 +41,5 @@ def list_products(
 @router.get("/categories", response_model=list[str])
 def list_categories(db: Session = Depends(get_db)):
     """Driven by the registry itself, so a new category needs no template change."""
-    rows = (
-        db.query(OfficialProduct.category)
-        .distinct()
-        .order_by(OfficialProduct.category)
-        .all()
-    )
+    rows = db.query(OfficialProduct.category).distinct().order_by(OfficialProduct.category).all()
     return [row[0] for row in rows]

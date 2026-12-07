@@ -69,8 +69,7 @@ def ensure_bootstrap_inspector(db: Session) -> User | None:
     password = settings.BOOTSTRAP_INSPECTOR_PASSWORD
     if len(password) < MIN_STAFF_PASSWORD_LENGTH:
         raise RuntimeError(
-            "BOOTSTRAP_INSPECTOR_PASSWORD must be at least "
-            f"{MIN_STAFF_PASSWORD_LENGTH} characters."
+            f"BOOTSTRAP_INSPECTOR_PASSWORD must be at least {MIN_STAFF_PASSWORD_LENGTH} characters."
         )
 
     existing = db.query(User).filter(User.email == email).first()
@@ -110,7 +109,9 @@ def _user_from_credentials(
             algorithms=[settings.ALGORITHM],
         )
     except jwt.PyJWTError:
-        raise _unauthorized("Your session is no longer valid. Please sign in again.")
+        # The decoder's reason is not the caller's business, and chaining it would put
+        # the token's failure detail in the traceback.
+        raise _unauthorized("Your session is no longer valid. Please sign in again.") from None
 
     subject = claims.get("sub")
     if not subject:

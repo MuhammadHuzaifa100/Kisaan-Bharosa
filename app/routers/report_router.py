@@ -34,7 +34,9 @@ def file_report(
     db: Session = Depends(get_db),
     user: User | None = Depends(get_optional_user),
 ):
-    key = f"user:{user.id}" if user else f"ip:{request.client.host if request.client else 'unknown'}"
+    key = (
+        f"user:{user.id}" if user else f"ip:{request.client.host if request.client else 'unknown'}"
+    )
     wait = complaint_limiter.check(key)
     if wait is not None:
         raise HTTPException(

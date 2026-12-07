@@ -77,10 +77,21 @@ class Settings(BaseSettings):
         return bool(self.GEMINI_API_KEY.strip())
 
     @model_validator(mode="after")
-    def _production_needs_a_real_secret(self) -> "Settings":
-        if self.ENVIRONMENT.lower() == "production" and self.SECRET_KEY == DEVELOPMENT_SECRET:
+    def _secret_key_must_be_real(self) -> "Settings":
+        """Refuse to start on a key that anyone reading this file already knows.
+
+        This was only checked in production, which left a development instance signing
+        tokens with a published constant: an HS256 key that can be copied out of the
+        source forges a session for any account, including an inspector. The same key is
+        also what a developer copies to a deployment, so the placeholder is refused
+        everywhere and an empty one is refused with it.
+        """
+        key = self.SECRET_KEY.strip()
+        if not key or key == DEVELOPMENT_SECRET:
             raise ValueError(
-                "SECRET_KEY is still the development default; set a unique value in production."
+                "SECRET_KEY is empty or still the development placeholder. Generate one "
+                'with `python -c "import secrets; print(secrets.token_urlsafe(48))"` and set '
+                "it in .env (or the host's environment) before starting the app."
             )
         return self
 

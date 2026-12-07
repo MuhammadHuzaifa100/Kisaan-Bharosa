@@ -12,6 +12,7 @@ import pytest
 from PIL import Image
 
 from app.config import settings
+from app.models.scan import ScanRecord
 from app.schemas.scan import DiagnosticReport, TechnicalProperty
 from app.services.analysis import invalidate_provider
 from app.services.analysis.errors import (
@@ -23,7 +24,6 @@ from app.services.analysis.errors import (
     ModelUnavailable,
 )
 from app.services.analysis.provider import AnalysisOutcome
-from app.models.scan import ScanRecord
 
 MEDIA = "image/jpeg"
 
@@ -95,6 +95,7 @@ def _upload(client, color=(200, 30, 30), filename="specimen.jpg", mime=MEDIA, to
         files={"file": (filename, buf.getvalue(), mime)},
         headers=headers,
     )
+
 
 def test_engine_status_reports_unconfigured(no_key, client):
     body = client.get("/api/scans/engine/status").json()

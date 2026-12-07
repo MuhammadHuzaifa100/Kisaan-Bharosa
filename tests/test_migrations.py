@@ -9,7 +9,8 @@ because a broken upgrade silently turns every upload into a 500.
 import sqlite3
 
 import pytest
-from sqlalchemy import create_engine, inspect as sa_inspect, text
+from sqlalchemy import create_engine, text
+from sqlalchemy import inspect as sa_inspect
 
 from app.database import ensure_schema_columns
 

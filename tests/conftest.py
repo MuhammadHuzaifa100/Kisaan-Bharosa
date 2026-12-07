@@ -8,22 +8,26 @@ _TEST_SANDBOX = tempfile.mkdtemp(prefix="kisaan-bharosa-tests-")
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["UPLOAD_DIR"] = os.path.join(_TEST_SANDBOX, "uploads")
 os.environ["GEMINI_API_KEY"] = ""
+# The app refuses the development placeholder key in every environment, so the suite
+# supplies its own signing key rather than relying on a checked-in default.
+os.environ["SECRET_KEY"] = "test-only-signing-key-that-is-not-the-placeholder"
 
 import io
-from datetime import datetime, timezone
+
 import pytest
-from PIL import Image
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+
 from app.config import settings
 from app.database import Base, get_db
-from app.services.auth_service import hash_password
-from app.models.user import User
+from app.models.fraud_report import FraudReport
 from app.models.product import OfficialProduct
 from app.models.scan import ScanRecord
-from app.models.fraud_report import FraudReport
+from app.models.user import User
+from app.services.auth_service import hash_password
 from app.services.rate_limit import analysis_limiter, complaint_limiter
 from main import app
 
@@ -40,6 +44,7 @@ engine = create_engine(
     poolclass=StaticPool,
 )
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_test_db():
@@ -95,6 +100,7 @@ def setup_test_db():
     yield
     Base.metadata.drop_all(bind=engine)
 
+
 @pytest.fixture
 def db_session():
     db = TestingSessionLocal()
@@ -102,6 +108,7 @@ def db_session():
         yield db
     finally:
         db.close()
+
 
 @pytest.fixture(scope="function", autouse=True)
 def clean_slate(db_session):
@@ -117,6 +124,7 @@ def clean_slate(db_session):
     complaint_limiter.reset()
     yield
 
+
 @pytest.fixture
 def client(db_session):
     def override_get_db():
@@ -130,6 +138,7 @@ def client(db_session):
         yield test_client
     app.dependency_overrides.clear()
 
+
 @pytest.fixture
 def inspector_token(client):
     response = client.post(
@@ -139,6 +148,7 @@ def inspector_token(client):
     assert response.status_code == 200
     return response.json()["access_token"]
 
+
 @pytest.fixture
 def farmer_token(client):
     response = client.post(
@@ -147,6 +157,7 @@ def farmer_token(client):
     )
     assert response.status_code == 200
     return response.json()["access_token"]
+
 
 @pytest.fixture
 def sample_image_bytes():
