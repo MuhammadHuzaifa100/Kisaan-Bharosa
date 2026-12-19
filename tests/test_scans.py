@@ -12,6 +12,11 @@ from PIL import Image
 from app.config import settings
 from app.models.scan import ScanRecord
 from app.services.analysis import invalidate_provider
+from app.services.uploads import (
+    READ_CHUNK_BYTES,
+    UploadRejected,
+    read_limited,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -109,8 +114,47 @@ def test_empty_upload_is_rejected(client):
 def test_oversized_upload_is_rejected(client, monkeypatch):
     monkeypatch.setattr(settings, "MAX_UPLOAD_BYTES", 1024)
     response = _upload(client, _jpeg_bytes(size=(600, 600)))
-    assert response.status_code == 400
+    assert response.status_code == 413
     assert "maximum limit" in response.json()["detail"]
+
+
+def test_the_body_is_read_in_chunks_and_stops_at_the_cap(monkeypatch):
+    """A body over the cap must not be read to the end first."""
+    monkeypatch.setattr(settings, "MAX_UPLOAD_BYTES", 10)
+
+    class CountingStream:
+        def __init__(self, size):
+            self.remaining = size
+            self.consumed = 0
+
+        def read(self, size):
+            take = min(size, self.remaining)
+            self.remaining -= take
+            self.consumed += take
+            return b"x" * take
+
+    stream = CountingStream(50_000_000)
+    with pytest.raises(UploadRejected) as excinfo:
+        read_limited(stream)
+    assert excinfo.value.status_code == 413
+    assert stream.consumed <= 10 + READ_CHUNK_BYTES
+
+
+def test_stored_photograph_carries_no_exif(client, farmer_token):
+    """The upload keeps the phone model and GPS fix; the stored copy must not."""
+    buf = io.BytesIO()
+    image = Image.new("RGB", (300, 300), color=(34, 139, 34))
+    exif = Image.Exif()
+    exif[0x010F] = "TestPhone"
+    exif[0x0110] = "TestModel"
+    image.save(buf, format="JPEG", exif=exif.tobytes())
+
+    _upload(client, buf.getvalue(), token=farmer_token)
+    listing = client.get("/api/scans/", headers=_bearer(farmer_token)).json()
+    stored = settings.UPLOAD_DIR / listing[0]["image_url"].rsplit("/", 1)[-1]
+
+    with Image.open(stored) as reopened:
+        assert dict(reopened.getexif()) == {}
 
 
 def test_png_and_webp_are_accepted(client, farmer_token):

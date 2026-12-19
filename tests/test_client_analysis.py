@@ -173,6 +173,24 @@ def test_a_record_with_a_verdict_is_not_overwritten(client, farmer_token):
     assert unchanged["verdict"] == "COUNTERFEIT SUSPECTED"
 
 
+def test_browser_verdicts_are_left_out_of_the_public_counters(client, farmer_token):
+    """Otherwise any visitor could move the headline numbers with one upload."""
+    scan_id = _pending_scan(client, farmer_token)
+    posted = client.post(
+        f"/api/scans/{scan_id}/client-analysis",
+        json=_report(verdict="VERIFIED AUTHENTIC"),
+        headers=_bearer(farmer_token),
+    )
+    assert posted.status_code == 200, posted.text
+
+    summary = client.get("/api/analytics/summary").json()
+    assert summary["authentic_count"] == 0
+    assert summary["completed_scans"] == 0
+    assert summary["authenticity_rate"] == 0.0
+    assert summary["browser_supplied_scans"] == 1
+    assert summary["pending_scans"] == 0
+
+
 def test_deployment_can_turn_browser_analysis_off(client, farmer_token, monkeypatch):
     monkeypatch.setattr(settings, "PUTER_AI_ENABLED", False)
     scan_id = _pending_scan(client, farmer_token)

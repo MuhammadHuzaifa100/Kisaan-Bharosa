@@ -24,7 +24,13 @@ from app.services.analysis.errors import AnalysisError, AnalysisNotConfigured
 from app.services.analysis.provider import AnalysisOutcome
 from app.services.auth_service import get_current_user, get_optional_user
 from app.services.rate_limit import analysis_limiter
-from app.services.uploads import UploadRejected, media_type_for, persist, validate_image
+from app.services.uploads import (
+    UploadRejected,
+    media_type_for,
+    persist,
+    read_limited,
+    validate_image,
+)
 
 router = APIRouter(prefix="/api/scans", tags=["scans"])
 
@@ -149,7 +155,11 @@ def analyze_upload(
     user: User | None = Depends(get_optional_user),
 ):
     """Accept a photograph, store it, and hand it to the engine if one is configured."""
-    payload = file.file.read()
+    # Bounded while streaming: a body over the cap is refused before it sits in memory.
+    try:
+        payload = read_limited(file.file)
+    except UploadRejected as exc:
+        raise HTTPException(exc.status_code, exc.detail) from exc
 
     try:
         validated = validate_image(payload)
@@ -171,7 +181,8 @@ def analyze_upload(
     db.commit()
     db.refresh(record)
 
-    _run_analysis(db, record, payload, validated.media_type)
+    # The stored and analysed bytes are the sanitised re-encode, not the upload.
+    _run_analysis(db, record, validated.payload, validated.media_type)
     return ScanOut.from_record(record)
 
 

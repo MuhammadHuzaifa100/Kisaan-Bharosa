@@ -82,12 +82,55 @@ app.add_middleware(
 )
 
 
+def content_security_policy() -> str:
+    """Policy for the portal page only.
+
+    /docs and /redoc pull their assets from a CDN, so a policy that would fit them
+    is a different one; the page that holds a bearer token is what needs this.
+    """
+    script = ["'self'"]
+    connect = ["'self'"]
+    img = ["'self'", "data:", "blob:"]
+    if settings.PUTER_AI_ENABLED:
+        # The browser path calls js.puter.com and its API from this page.
+        script.append("https://js.puter.com")
+        connect += ["https://*.puter.com", "https://api.puter.com", "wss://*.puter.com"]
+        img.append("https://*.puter.com")
+    return "; ".join(
+        [
+            "default-src 'self'",
+            "script-src " + " ".join(script),
+            # app.css imports the Inter and JetBrains Mono stylesheets from Google Fonts.
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+            "img-src " + " ".join(img),
+            "font-src 'self' data: https://fonts.gstatic.com",
+            "connect-src " + " ".join(connect),
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'none'",
+        ]
+    )
+
+
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "same-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+
+    content_type = response.headers.get("content-type", "")
+    if request.url.path == "/" and content_type.startswith("text/html"):
+        response.headers.setdefault("Content-Security-Policy", content_security_policy())
+
+    # Only over TLS: a browser that reads this on plain HTTP would lock out the
+    # development server for a year. No includeSubDomains, because the hosts in
+    # front of this app own names this app does not serve.
+    forwarded = request.headers.get("x-forwarded-proto", "")
+    if request.url.scheme == "https" or forwarded == "https":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     return response
 
 
@@ -135,11 +178,20 @@ app.include_router(directory_router.router)
 app.include_router(analytics_router.router)
 
 
+PUTER_SCRIPT_PLACEHOLDER = "<!-- puter-script -->"
+
+
 @app.get("/", response_class=HTMLResponse)
 async def serve_portal():
     index_file = BASE_DIR / "templates" / "index.html"
     if index_file.exists():
-        return HTMLResponse(content=index_file.read_text(encoding="utf-8"))
+        html = index_file.read_text(encoding="utf-8")
+        # js.puter.com publishes no pinned, integrity-checked build, so a deployment
+        # that turned the browser path off serves a page with no third-party script.
+        tag = (
+            '<script src="https://js.puter.com/v2/"></script>' if settings.PUTER_AI_ENABLED else ""
+        )
+        return HTMLResponse(content=html.replace(PUTER_SCRIPT_PLACEHOLDER, tag))
     return HTMLResponse(
         "<h1>Kisaan Bharosa API</h1><p>Interactive docs at <a href='/docs'>/docs</a>.</p>"
     )
